@@ -1,0 +1,21 @@
+# FastenAI — зависимости
+# Python >= 3.10
+#
+# Установка:
+#   pip install -r requirements.txt
+#
+# Для GPU (опционально, если есть CUDA):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#   (вместо CPU-версии которая поставится автоматически с ultralytics)
+
+# --- UI ---
+PyQt6>=6.4.0
+
+# --- ML / детекция ---
+ultralytics>=8.0.0          # YOLOv8 OBB; тянет torch автоматически (CPU)
+
+# --- Computer Vision ---
+opencv-python>=4.8.0        # захват камеры, калибровка, измерения
+
+# --- Числа ---
+numpy>=1.24.0
