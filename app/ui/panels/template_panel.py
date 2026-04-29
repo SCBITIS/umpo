@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
 
 from ...core.domain.models import Category, SessionState
 from ...services_container import ServiceContainer
-from ..dialogs.add_template import AddTemplateDialog
+from ..dialogs.add_template import AddTemplateDialog, EditTemplateDialog
 
 _CLASS_RU = {"Bolt": "Болт", "Nut": "Гайка", "Washer": "Шайба"}
 
@@ -66,11 +66,15 @@ class TemplatePanel(QWidget):
         self._btn_add.setObjectName("primary")
         self._btn_add.clicked.connect(self._on_add)
 
+        self._btn_edit = QPushButton("Редактировать")
+        self._btn_edit.clicked.connect(self._on_edit)
+
         self._btn_remove = QPushButton("Удалить")
         self._btn_remove.setObjectName("danger")
         self._btn_remove.clicked.connect(self._on_remove)
 
         btn_row.addWidget(self._btn_add)
+        btn_row.addWidget(self._btn_edit)
         btn_row.addWidget(self._btn_remove)
         left.addLayout(btn_row)
 
@@ -145,6 +149,20 @@ class TemplatePanel(QWidget):
         self._refresh()
         self.categories_changed.emit()
 
+    def _on_edit(self) -> None:
+        row = self._list.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Редактирование", "Выберите шаблон для редактирования.")
+            return
+        cat = self._state.categories[row]
+        dlg = EditTemplateDialog(cat, self)
+        updated = dlg.get_category()
+        if updated is None:
+            return
+        self._state.categories[row] = updated
+        self._refresh()
+        self.categories_changed.emit()
+
     def _on_remove(self) -> None:
         row = self._list.currentRow()
         if row < 0:
@@ -190,21 +208,24 @@ class _CategoryItem(QWidget):
 
     def __init__(self, cat: Category, parent=None) -> None:
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(8)
+
+        # Чекбокс — без текста, чтобы не конфликтовать с name_lbl
+        cb = QCheckBox()
+        cb.setChecked(cat.enabled)
+        cb.setFixedSize(20, 20)
+        cb.toggled.connect(self.enabled_changed.emit)
 
         # Цветной квадрат
-        color_lbl = QLabel("  ")
+        color_lbl = QLabel()
         b, g, r = cat.color_bgr
         color_lbl.setFixedSize(16, 16)
         color_lbl.setStyleSheet(
             f"background-color: rgb({r},{g},{b}); border-radius: 3px; border: 1px solid #888;"
         )
-
-        # Чекбокс
-        cb = QCheckBox()
-        cb.setChecked(cat.enabled)
-        cb.toggled.connect(self.enabled_changed.emit)
 
         # Текст
         cls_ru = _CLASS_RU.get(cat.class_name, cat.class_name)

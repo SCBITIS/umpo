@@ -49,10 +49,8 @@ class ResultsPanel(QWidget):
         summary.setSpacing(8)
         self._lbl_detected = self._make_mini_card("0", "На кадре", "#4A90D9")
         self._lbl_committed = self._make_mini_card("0", "Зафиксировано", "#2A8A4A")
-        self._lbl_frames = self._make_mini_card("0", "Кадров", "#888888")
         summary.addWidget(self._lbl_detected)
         summary.addWidget(self._lbl_committed)
-        summary.addWidget(self._lbl_frames)
         root.addLayout(summary)
 
         # --- Таблица ---
@@ -117,7 +115,6 @@ class ResultsPanel(QWidget):
 
         self._set_card(self._lbl_detected, str(total_live), "На кадре")
         self._set_card(self._lbl_committed, str(total_committed), "Зафиксировано")
-        self._set_card(self._lbl_frames, str(self._frames_count), "Кадров обработано")
 
     def refresh(self) -> None:
         """Принудительное обновление таблицы (например после изменения категорий)."""
@@ -172,7 +169,6 @@ class ResultsPanel(QWidget):
         self._refresh_table({})
         self._set_card(self._lbl_detected, "0", "На кадре")
         self._set_card(self._lbl_committed, "0", "Зафиксировано")
-        self._set_card(self._lbl_frames, "0", "Кадров")
 
     # ------------------------------------------------------------------ #
 

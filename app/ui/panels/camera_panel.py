@@ -25,13 +25,13 @@ class CameraPanel(QWidget):
     Центральная панель с видеопотоком.
 
     Поток запуска:
-      1. Нажать «Подключить» → CameraSelectDialog
+      1. Нажать «Подключить» -> CameraSelectDialog
       2. Подключение камеры происходит в фоновом потоке (UI не замерзает)
-      3. После подключения → автоматически открывается CalibrationDialog
-      4. После калибровки → запускается видеопоток с детекцией
+      3. После подключения -> автоматически открывается CalibrationDialog
+      4. После калибровки -> запускается видеопоток с детекцией
     """
 
-    frame_processed = pyqtSignal(object)   # FrameResult — для ResultsPanel
+    frame_processed = pyqtSignal(object)   # FrameResult -- для ResultsPanel
 
     def __init__(self, state: SessionState, services: ServiceContainer, parent=None) -> None:
         super().__init__(parent)
@@ -53,7 +53,7 @@ class CameraPanel(QWidget):
         # Таймер-спиннер для кнопки во время подключения
         self._spinner_timer = QTimer(self)
         self._spinner_timer.timeout.connect(self._spin_btn)
-        self._spinner_states = ["Подключение ·", "Подключение ··", "Подключение ···"]
+        self._spinner_states = ["Подключение.", "Подключение..", "Подключение..."]
         self._spinner_idx = 0
 
         self._build_ui()
@@ -84,9 +84,10 @@ class CameraPanel(QWidget):
         self._btn_calibrate.setEnabled(False)
         self._btn_calibrate.clicked.connect(self._on_calibrate)
 
-        self._lbl_fps = QLabel("FPS: —")
         self._lbl_cal = QLabel("Не откалибровано")
         self._lbl_cal.setStyleSheet("color: #AA3333; font-weight: 600;")
+
+        self._lbl_fps = QLabel("FPS: --")
 
         top.addWidget(self._btn_connect)
         top.addWidget(self._btn_calibrate)
@@ -149,21 +150,16 @@ class CameraPanel(QWidget):
         if config is None:
             return
 
-        # Сохраняем конфиг и запускаем подключение в фоне
         self._camera_config = config
         self._start_connect_worker(config)
 
     def _start_connect_worker(self, config: CameraConfig) -> None:
         """Запускает фоновый поток подключения камеры, блокирует кнопки."""
-        # Если предыдущий воркер ещё жив — прерываем
         if self._connect_worker is not None:
             self._connect_worker.quit()
             self._connect_worker.wait(500)
             self._connect_worker = None
 
-        # Останавливаем текущую камеру ДО запуска воркера.
-        # Это особенно важно когда пользователь переподключает ту же камеру:
-        # CAP_DSHOW на Windows не может открыть девайс пока он ещё занят.
         self._stop_stream()
         if self._camera is not None:
             self._camera.stop()
@@ -181,7 +177,6 @@ class CameraPanel(QWidget):
         )
         worker.connected.connect(self._on_camera_connected)
         worker.failed.connect(self._on_camera_failed)
-        # Чистим после завершения
         worker.finished.connect(worker.deleteLater)
         self._connect_worker = worker
         worker.start()
@@ -191,17 +186,14 @@ class CameraPanel(QWidget):
         """Вызывается из главного потока после успешного подключения камеры."""
         self._spinner_timer.stop()
         self._connect_worker = None
-        # Старая камера уже остановлена в _start_connect_worker до запуска потока
         self._camera = camera
         self._btn_connect.setText("Сменить камеру")
         self._btn_connect.setEnabled(True)
         self._btn_calibrate.setEnabled(True)
 
-        # Применяем выбранный девайс расчёта
         if self._camera_config is not None:
             self._apply_compute_device(self._camera_config.compute_device)
 
-        # Открываем диалог калибровки
         self._run_calibration()
 
     @pyqtSlot(str)
@@ -211,7 +203,6 @@ class CameraPanel(QWidget):
         self._connect_worker = None
         self._btn_connect.setText("Подключить камеру")
         self._btn_connect.setEnabled(True)
-        # Кнопку «Откалибровать» включаем только если камера уже была подключена
         self._btn_calibrate.setEnabled(self._camera is not None)
         QMessageBox.critical(self, "Ошибка камеры", error)
 
@@ -261,7 +252,7 @@ class CameraPanel(QWidget):
             self._lbl_cal.setText(f"мм/пкс = {mm_per_px:.5f}")
             self._lbl_cal.setStyleSheet("color: #2A8A4A; font-weight: 600;")
         else:
-            self._lbl_cal.setText("⚠ Без калибровки")
+            self._lbl_cal.setText("Без калибровки")
             self._lbl_cal.setStyleSheet("color: #AA7700; font-weight: 600;")
 
         self._btn_fix.setEnabled(True)
@@ -328,7 +319,7 @@ class CameraPanel(QWidget):
         fps = self._fps_frames / elapsed
         self._fps_frames = 0
         self._fps_ts = time.perf_counter()
-        self._lbl_fps.setText(f"FPS: {fps:.1f}  |  детекция: {self._detect_ms:.0f} мс")
+        self._lbl_fps.setText(f"FPS: {fps:.1f}  |  YOLO: {self._detect_ms:.0f} ms")
 
     # ------------------------------------------------------------------ #
     #  Фиксация                                                            #

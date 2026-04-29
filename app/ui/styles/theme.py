@@ -125,6 +125,56 @@ QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox {
 QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {
     border-color: #4A90D9;
 }
+
+QDoubleSpinBox, QSpinBox {
+    padding-right: 20px;
+}
+QDoubleSpinBox::up-button, QSpinBox::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 18px;
+    height: 13px;
+    border-left: 1px solid #C8C0B8;
+    border-bottom: 1px solid #C8C0B8;
+    border-top-right-radius: 4px;
+    background-color: #F0EBE3;
+}
+QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover {
+    background-color: #E8E0D8;
+}
+QDoubleSpinBox::up-button:pressed, QSpinBox::up-button:pressed {
+    background-color: #D8D0C8;
+}
+QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {
+    width: 7px;
+    height: 7px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 6px solid #555555;
+}
+QDoubleSpinBox::down-button, QSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 18px;
+    height: 13px;
+    border-left: 1px solid #C8C0B8;
+    border-top: 1px solid #C8C0B8;
+    border-bottom-right-radius: 4px;
+    background-color: #F0EBE3;
+}
+QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover {
+    background-color: #E8E0D8;
+}
+QDoubleSpinBox::down-button:pressed, QSpinBox::down-button:pressed {
+    background-color: #D8D0C8;
+}
+QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {
+    width: 7px;
+    height: 7px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 6px solid #555555;
+}
 QComboBox::drop-down {
     border: none;
     width: 20px;
@@ -184,6 +234,7 @@ QSplitter::handle {
 
 QCheckBox {
     spacing: 6px;
+    color: #1A1A1A;
 }
 QCheckBox::indicator {
     width: 16px;
@@ -192,9 +243,15 @@ QCheckBox::indicator {
     border-radius: 3px;
     background-color: #FFFFFF;
 }
+QCheckBox::indicator:hover {
+    border-color: #4A90D9;
+}
 QCheckBox::indicator:checked {
     background-color: #4A90D9;
-    border-color: #4A90D9;
+    border-color: #3A80C9;
+}
+QCheckBox::indicator:checked:hover {
+    background-color: #3A80C9;
 }
 
 QScrollBar:vertical {

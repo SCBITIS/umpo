@@ -207,4 +207,108 @@ class AddTemplateDialog(QDialog):
         return self._result_category
 
 
+# --------------------------------------------------------------------------- #
+#  Диалог редактирования существующей категории                                #
+# --------------------------------------------------------------------------- #
+
+_CLASS_MAP_INV = {"Bolt": "Болт", "Nut": "Гайка", "Washer": "Шайба"}
+
+
+class EditTemplateDialog(AddTemplateDialog):
+    """
+    Диалог редактирования существующего шаблона.
+    Предзаполняет все поля значениями переданной Category.
+    Дефолтные категории (rule_id='all_of_class') — разрешаем менять только имя и цвет.
+    """
+
+    def __init__(self, category: Category, parent=None) -> None:
+        self._source_category = category
+        super().__init__(parent)
+        self.setWindowTitle("Редактировать шаблон")
+        self._prefill(category)
+
+    def _prefill(self, cat: Category) -> None:
+        """Заполняем поля значениями из категории."""
+        self._name_edit.setText(cat.name)
+
+        # Цвет
+        self._color_bgr = cat.color_bgr
+        self._update_color_preview()
+
+        # Класс
+        cls_ru = _CLASS_MAP_INV.get(cat.class_name, cat.class_name)
+        idx = self._class_combo.findText(cls_ru)
+        if idx >= 0:
+            self._class_combo.setCurrentIndex(idx)
+
+        # Параметры — в зависимости от rule_id
+        if cat.rule_id == "bolt_size":
+            p = cat.rule_params
+            self._bolt_len.setValue(p.get("nominal_length_mm", 40.0))
+            self._bolt_wid.setValue(p.get("nominal_width_mm", 10.0))
+            self._bolt_tol_len.setValue(p.get("tol_length_mm", 1.0))
+            self._bolt_tol_wid.setValue(p.get("tol_width_mm", 1.0))
+        elif cat.rule_id == "round_size":
+            p = cat.rule_params
+            self._round_outer.setValue(p.get("nominal_outer_mm", 20.0))
+            self._round_inner.setValue(p.get("nominal_inner_mm", 10.0))
+            self._round_tol_outer.setValue(p.get("tol_outer_mm", 1.0))
+            self._round_tol_inner.setValue(p.get("tol_inner_mm", 1.0))
+        elif cat.rule_id == "all_of_class":
+            # Дефолтная категория — блокируем смену класса и параметров
+            self._class_combo.setEnabled(False)
+            self._bolt_widget.setEnabled(False)
+            self._round_widget.setEnabled(False)
+            info = self._info
+            info.setText("Дефолтная категория: можно изменить только имя и цвет.")
+
+    def _on_accept(self) -> None:
+        """Переопределяем чтобы сохранить исходный id категории."""
+        name = self._name_edit.text().strip()
+        if not name:
+            QMessageBox.warning(self, "Ошибка", "Введите имя шаблона")
+            return
+
+        src = self._source_category
+        cls_ru = self._class_combo.currentText()
+        cls = _CLASS_MAP.get(cls_ru, src.class_name)
+
+        if src.rule_id == "all_of_class":
+            rule_id = "all_of_class"
+            params: Dict[str, float] = {}
+        elif cls == "Bolt":
+            rule_id = "bolt_size"
+            params = {
+                "nominal_length_mm": self._bolt_len.value(),
+                "nominal_width_mm": self._bolt_wid.value(),
+                "tol_length_mm": self._bolt_tol_len.value(),
+                "tol_width_mm": self._bolt_tol_wid.value(),
+            }
+        else:
+            rule_id = "round_size"
+            params = {
+                "nominal_outer_mm": self._round_outer.value(),
+                "nominal_inner_mm": self._round_inner.value(),
+                "tol_outer_mm": self._round_tol_outer.value(),
+                "tol_inner_mm": self._round_tol_inner.value(),
+            }
+
+        from ...core.domain.models import Category as _Cat
+        self._result_category = _Cat(
+            id=src.id,
+            name=name,
+            class_name=cls,
+            color_bgr=self._color_bgr,
+            rule_id=rule_id,
+            rule_params=params,
+            enabled=src.enabled,
+        )
+        self.accept()
+
+    def get_category(self) -> Optional[Category]:
+        """Показывает диалог и возвращает обновлённую Category или None."""
+        self.exec()
+        return self._result_category
+
+
 # Нужен import Qt внутри методов
