@@ -11,7 +11,7 @@ class CameraSource:
         self._index = camera_index
         self._cap: Optional[cv2.VideoCapture] = None
 
-    def start(self, width: int = 1280, height: int = 720) -> None:
+    def start(self, width: int = 1280, height: int = 720, warmup_frames: int = 5) -> None:
         if self._cap is not None:
             self.stop()
         # CAP_DSHOW быстрее MSMF на Windows
@@ -24,6 +24,10 @@ class CameraSource:
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        # Прогрев: читаем и выбрасываем первые кадры, пока камера выравнивает
+        # экспозицию и заполняет внутренний буфер драйвера.
+        for _ in range(warmup_frames):
+            self._cap.read()
 
     def stop(self) -> None:
         if self._cap is not None:

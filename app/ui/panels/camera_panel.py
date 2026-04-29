@@ -10,8 +10,10 @@ from PyQt6.QtWidgets import (
 )
 
 from ...core.domain.models import FrameResult, SessionState
+from ...core.services.detect_service import DetectService
 from ...services_container import ServiceContainer
 from ...infra.sources.camera_source import CameraSource
+from ...infra.sources.camera_connect_worker import CameraConnectWorker
 from ..dialogs.camera_select import CameraSelectDialog, CameraConfig
 from ..dialogs.calibration import CalibrationDialog
 from ..widgets.video_label import VideoLabel
@@ -24,8 +26,9 @@ class CameraPanel(QWidget):
 
     Поток запуска:
       1. Нажать «Подключить» → CameraSelectDialog
-      2. После выбора камеры → автоматически открывается CalibrationDialog
-      3. После калибровки → запускается видеопоток с детекцией
+      2. Подключение камеры происходит в фоновом потоке (UI не замерзает)
+      3. После подключения → автоматически открывается CalibrationDialog
+      4. После калибровки → запускается видеопоток с детекцией
     """
 
     frame_processed = pyqtSignal(object)   # FrameResult — для ResultsPanel
@@ -36,6 +39,7 @@ class CameraPanel(QWidget):
         self._services = services
         self._camera: Optional[CameraSource] = None
         self._camera_config: Optional[CameraConfig] = None
+        self._connect_worker: Optional[CameraConnectWorker] = None
 
         self._request_seq = 0
         self._pending_id = -1
@@ -44,7 +48,13 @@ class CameraPanel(QWidget):
 
         self._fps_frames = 0
         self._fps_ts = time.perf_counter()
-        self._detect_ms = 0.0   # среднее время детекции одного кадра
+        self._detect_ms = 0.0
+
+        # Таймер-спиннер для кнопки во время подключения
+        self._spinner_timer = QTimer(self)
+        self._spinner_timer.timeout.connect(self._spin_btn)
+        self._spinner_states = ["Подключение ·", "Подключение ··", "Подключение ···"]
+        self._spinner_idx = 0
 
         self._build_ui()
         self._setup_worker()
@@ -111,7 +121,7 @@ class CameraPanel(QWidget):
         root.addLayout(bottom)
 
     # ------------------------------------------------------------------ #
-    #  Worker                                                              #
+    #  Worker (детекция)                                                   #
     # ------------------------------------------------------------------ #
 
     def _setup_worker(self) -> None:
@@ -128,7 +138,7 @@ class CameraPanel(QWidget):
         self._thread.start()
 
     # ------------------------------------------------------------------ #
-    #  Подключение и калибровка                                            #
+    #  Подключение камеры                                                  #
     # ------------------------------------------------------------------ #
 
     def _on_connect(self) -> None:
@@ -139,26 +149,98 @@ class CameraPanel(QWidget):
         if config is None:
             return
 
-        # Подключаем камеру
-        camera = CameraSource(camera_index=config.device_index)
-        try:
-            camera.start(width=config.width, height=config.height)
-        except ConnectionError as e:
-            QMessageBox.critical(self, "Ошибка камеры", str(e))
-            return
-
-        # Останавливаем старую если была
-        self._stop_stream()
-        if self._camera:
-            self._camera.stop()
-
-        self._camera = camera
+        # Сохраняем конфиг и запускаем подключение в фоне
         self._camera_config = config
+        self._start_connect_worker(config)
+
+    def _start_connect_worker(self, config: CameraConfig) -> None:
+        """Запускает фоновый поток подключения камеры, блокирует кнопки."""
+        # Если предыдущий воркер ещё жив — прерываем
+        if self._connect_worker is not None:
+            self._connect_worker.quit()
+            self._connect_worker.wait(500)
+            self._connect_worker = None
+
+        # Останавливаем текущую камеру ДО запуска воркера.
+        # Это особенно важно когда пользователь переподключает ту же камеру:
+        # CAP_DSHOW на Windows не может открыть девайс пока он ещё занят.
+        self._stop_stream()
+        if self._camera is not None:
+            self._camera.stop()
+            self._camera = None
+
+        self._btn_connect.setEnabled(False)
+        self._btn_calibrate.setEnabled(False)
+        self._spinner_idx = 0
+        self._spinner_timer.start(400)
+
+        worker = CameraConnectWorker(
+            camera_index=config.device_index,
+            width=config.width,
+            height=config.height,
+        )
+        worker.connected.connect(self._on_camera_connected)
+        worker.failed.connect(self._on_camera_failed)
+        # Чистим после завершения
+        worker.finished.connect(worker.deleteLater)
+        self._connect_worker = worker
+        worker.start()
+
+    @pyqtSlot(object)
+    def _on_camera_connected(self, camera: CameraSource) -> None:
+        """Вызывается из главного потока после успешного подключения камеры."""
+        self._spinner_timer.stop()
+        self._connect_worker = None
+        # Старая камера уже остановлена в _start_connect_worker до запуска потока
+        self._camera = camera
         self._btn_connect.setText("Сменить камеру")
+        self._btn_connect.setEnabled(True)
         self._btn_calibrate.setEnabled(True)
 
-        # Сразу калибровка
+        # Применяем выбранный девайс расчёта
+        if self._camera_config is not None:
+            self._apply_compute_device(self._camera_config.compute_device)
+
+        # Открываем диалог калибровки
         self._run_calibration()
+
+    @pyqtSlot(str)
+    def _on_camera_failed(self, error: str) -> None:
+        """Вызывается из главного потока при ошибке подключения."""
+        self._spinner_timer.stop()
+        self._connect_worker = None
+        self._btn_connect.setText("Подключить камеру")
+        self._btn_connect.setEnabled(True)
+        # Кнопку «Откалибровать» включаем только если камера уже была подключена
+        self._btn_calibrate.setEnabled(self._camera is not None)
+        QMessageBox.critical(self, "Ошибка камеры", error)
+
+    def _spin_btn(self) -> None:
+        """Анимирует текст кнопки пока идёт подключение."""
+        self._btn_connect.setText(self._spinner_states[self._spinner_idx % len(self._spinner_states)])
+        self._spinner_idx += 1
+
+    def _apply_compute_device(self, device: str) -> None:
+        """Переключает детектор на выбранный девайс (CPU / CUDA / MPS)."""
+        detector = self._services.detect.detector   # type: ignore[attr-defined]
+        if not hasattr(detector, "set_device"):
+            return
+        try:
+            detector.set_device(device)
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Устройство расчёта",
+                f"Не удалось переключиться на {device!r}:\n{exc}\n\nИспользуется CPU.",
+            )
+            try:
+                detector.set_device("cpu")
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------------ #
+    #  Калибровка                                                          #
+    # ------------------------------------------------------------------ #
 
     def _on_calibrate(self) -> None:
         if self._camera is None or not self._camera.is_running:
@@ -190,7 +272,7 @@ class CameraPanel(QWidget):
     # ------------------------------------------------------------------ #
 
     def _start_stream(self) -> None:
-        self._capture_timer.start(15)   # 15мс — быстро опрашиваем, но anti-queue не даст завалить воркер
+        self._capture_timer.start(15)
         self._fps_timer.start(1000)
 
     def _stop_stream(self) -> None:
@@ -229,7 +311,7 @@ class CameraPanel(QWidget):
         self._detect_ms = detect_ms
 
         cat_colors = {c.id: c.color_bgr for c in self._state.categories}
-        cat_names = {c.id: c.name for c in self._state.categories}
+        cat_names  = {c.id: c.name      for c in self._state.categories}
         self._video.set_frame(frame, result.detections, result.matches, cat_colors, cat_names)
         self.frame_processed.emit(result)
         self._fps_frames += 1
@@ -239,7 +321,6 @@ class CameraPanel(QWidget):
         if rid != self._pending_id:
             return
         self._pending_id = -1
-        # Не показываем диалог на каждый сбойный кадр — только в статусбар
         print(f"[FrameWorker] error: {error}")
 
     def _update_fps(self) -> None:
@@ -273,6 +354,10 @@ class CameraPanel(QWidget):
     # ------------------------------------------------------------------ #
 
     def shutdown(self) -> None:
+        self._spinner_timer.stop()
+        if self._connect_worker is not None:
+            self._connect_worker.quit()
+            self._connect_worker.wait(1000)
         self._stop_stream()
         if self._camera:
             self._camera.stop()

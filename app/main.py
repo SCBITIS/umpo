@@ -30,6 +30,7 @@ def main() -> int:
             model_path=config.model_path,
             conf_threshold=config.conf_threshold,
             imgsz=config.imgsz,
+            device=config.compute_device,
         )
     except Exception as exc:
         QMessageBox.critical(

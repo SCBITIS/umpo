@@ -91,6 +91,10 @@ class CalibrationDialog(QDialog):
     def _tick(self) -> None:
         frame = self._camera.get_frame()
         if frame is None:
+            self._status.setText("Ожидание кадра с камеры…")
+            self._status.setStyleSheet(
+                "font-size: 14px; font-weight: 600; padding: 6px; color: #888888;"
+            )
             return
 
         result = self._cal_svc.try_calibrate(frame)

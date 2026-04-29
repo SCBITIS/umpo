@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-    QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
 )
 
 from ...infra.sources.camera_source import CameraSource
@@ -18,15 +18,30 @@ class CameraConfig:
     device_index: int
     width: int
     height: int
+    compute_device: str   # 'cpu', 'cuda', 'mps'
 
 
 _RESOLUTIONS = [(1280, 720), (640, 480), (1920, 1080)]
-# 1280×720 стоит первым — это дефолт.
-# 1920×1080 вынесен в конец: ноутбучные камеры его не поддерживают и тормозят.
+
+
+def _available_compute_devices() -> list[tuple[str, str]]:
+    """Возвращает список (label, device_string) реально доступных девайсов."""
+    devices = [("CPU", "cpu")]
+    try:
+        import torch
+        if torch.cuda.is_available():
+            for i in range(torch.cuda.device_count()):
+                name = torch.cuda.get_device_name(i)
+                devices.append((f"CUDA — {name}", f"cuda:{i}"))
+        if torch.backends.mps.is_available():
+            devices.append(("MPS (Apple Silicon)", "mps"))
+    except Exception:
+        pass
+    return devices
 
 
 class CameraSelectDialog(QDialog):
-    """Выбор USB-камеры + превью перед подключением."""
+    """Выбор USB-камеры + девайса расчёта + превью перед подключением."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -40,32 +55,41 @@ class CameraSelectDialog(QDialog):
         root = QVBoxLayout(self)
 
         # --- выбор камеры ---
-        row = QHBoxLayout()
+        cam_row = QHBoxLayout()
         self._combo = QComboBox()
         self._btn_refresh = QPushButton("Обновить")
         self._btn_refresh.clicked.connect(self._scan_cameras)
-        row.addWidget(QLabel("Камера:"))
-        row.addWidget(self._combo, 1)
-        row.addWidget(self._btn_refresh)
-        root.addLayout(row)
+        cam_row.addWidget(QLabel("Камера:"))
+        cam_row.addWidget(self._combo, 1)
+        cam_row.addWidget(self._btn_refresh)
+        root.addLayout(cam_row)
 
         # --- превью ---
         self._preview = QLabel("Нажмите «Проверить» для просмотра кадра")
         self._preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._preview.setFixedHeight(200)
-        self._preview.setStyleSheet("border: 1px solid #C8C0B8; border-radius: 5px; background: #F0EBE3;")
+        self._preview.setStyleSheet(
+            "border: 1px solid #C8C0B8; border-radius: 5px; background: #F0EBE3;"
+        )
         root.addWidget(self._preview)
 
         self._btn_preview = QPushButton("Проверить")
         self._btn_preview.clicked.connect(self._grab_preview)
         root.addWidget(self._btn_preview)
 
-        # --- разрешение ---
+        # --- разрешение + девайс расчёта ---
         form = QFormLayout()
+
         self._res_combo = QComboBox()
         for w, h in _RESOLUTIONS:
             self._res_combo.addItem(f"{w} × {h}", (w, h))
         form.addRow("Разрешение:", self._res_combo)
+
+        self._device_combo = QComboBox()
+        for label, dev in _available_compute_devices():
+            self._device_combo.addItem(label, dev)
+        form.addRow("Устройство расчёта:", self._device_combo)
+
         root.addLayout(form)
 
         # --- кнопки ---
@@ -114,4 +138,10 @@ class CameraSelectDialog(QDialog):
         if idx is None:
             return None
         w, h = self._res_combo.currentData()
-        return CameraConfig(device_index=int(idx), width=w, height=h)
+        device = self._device_combo.currentData()
+        return CameraConfig(
+            device_index=int(idx),
+            width=w,
+            height=h,
+            compute_device=device,
+        )

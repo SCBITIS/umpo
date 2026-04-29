@@ -20,16 +20,30 @@ class UltralyticsOBBDetector(IDetector):
     к доменной модели Detection.
     """
 
-    def __init__(self, model_path: str, conf_threshold: float = 0.25, imgsz: int = 960) -> None:
+    def __init__(
+        self,
+        model_path: str,
+        conf_threshold: float = 0.25,
+        imgsz: int = 960,
+        device: str = "cpu",
+    ) -> None:
         self._model = YOLO(model_path)
         self._conf = conf_threshold
         self._imgsz = imgsz
+        self._device = device
+
+    def set_device(self, device: str) -> None:
+        """Переключает устройство инференса (cpu / cuda:0 / mps)."""
+        self._device = device
+        # Перемещаем модель на новый девайс через ultralytics
+        self._model.to(device)
 
     def detect(self, image_bgr: np.ndarray) -> List[Detection]:
         results = self._model.predict(
             source=image_bgr,
             conf=self._conf,
             imgsz=self._imgsz,
+            device=self._device,
             verbose=False,
         )
 
