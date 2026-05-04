@@ -127,53 +127,57 @@ QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {
 }
 
 QDoubleSpinBox, QSpinBox {
-    padding-right: 20px;
+    padding-right: 22px;
 }
 QDoubleSpinBox::up-button, QSpinBox::up-button {
     subcontrol-origin: border;
     subcontrol-position: top right;
-    width: 18px;
-    height: 13px;
+    width: 20px;
+    height: 12px;
     border-left: 1px solid #C8C0B8;
     border-bottom: 1px solid #C8C0B8;
     border-top-right-radius: 4px;
     background-color: #F0EBE3;
 }
 QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover {
-    background-color: #E8E0D8;
+    background-color: #E0D8D0;
 }
 QDoubleSpinBox::up-button:pressed, QSpinBox::up-button:pressed {
     background-color: #D8D0C8;
 }
 QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {
-    width: 7px;
-    height: 7px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-bottom: 6px solid #555555;
+    image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><polygon points='4,0 8,5 0,5' fill='%23555'/></svg>");
+    width: 8px;
+    height: 5px;
+}
+QDoubleSpinBox::up-arrow:disabled, QSpinBox::up-arrow:disabled,
+QDoubleSpinBox::up-arrow:off, QSpinBox::up-arrow:off {
+    image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><polygon points='4,0 8,5 0,5' fill='%23BBBBBB'/></svg>");
 }
 QDoubleSpinBox::down-button, QSpinBox::down-button {
     subcontrol-origin: border;
     subcontrol-position: bottom right;
-    width: 18px;
-    height: 13px;
+    width: 20px;
+    height: 12px;
     border-left: 1px solid #C8C0B8;
     border-top: 1px solid #C8C0B8;
     border-bottom-right-radius: 4px;
     background-color: #F0EBE3;
 }
 QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover {
-    background-color: #E8E0D8;
+    background-color: #E0D8D0;
 }
 QDoubleSpinBox::down-button:pressed, QSpinBox::down-button:pressed {
     background-color: #D8D0C8;
 }
 QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {
-    width: 7px;
-    height: 7px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 6px solid #555555;
+    image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><polygon points='0,0 8,0 4,5' fill='%23555'/></svg>");
+    width: 8px;
+    height: 5px;
+}
+QDoubleSpinBox::down-arrow:disabled, QSpinBox::down-arrow:disabled,
+QDoubleSpinBox::down-arrow:off, QSpinBox::down-arrow:off {
+    image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><polygon points='0,0 8,0 4,5' fill='%23BBBBBB'/></svg>");
 }
 QComboBox::drop-down {
     border: none;
@@ -273,5 +277,5 @@ QScrollBar::add-line, QScrollBar::sub-line {
 """
 
 
-def apply_theme(app: QApplication) -> None:
+def apply_theme(app) -> None:
     app.setStyleSheet(STYLESHEET)

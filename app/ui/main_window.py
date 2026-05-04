@@ -31,6 +31,7 @@ class MainWindow(QMainWindow):
 
         self.camera_panel.frame_processed.connect(self.results_panel.update_counts)
         self.template_panel.categories_changed.connect(self._on_categories_changed)
+        self.results_panel.manage_templates_requested.connect(self._show_templates)
 
     def _build_menu(self) -> None:
         mb = self.menuBar()

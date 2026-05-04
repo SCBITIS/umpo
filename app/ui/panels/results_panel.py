@@ -4,7 +4,7 @@ import csv
 from datetime import datetime
 from typing import Dict
 
-from PyQt6.QtCore import Qt, pyqtSlot
+from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QVBoxLayout, QWidget,
@@ -20,6 +20,8 @@ class ResultsPanel(QWidget):
     Панель результатов: сводные карточки + таблица + экспорт.
     Обновляется при каждом обработанном кадре (через signal из CameraPanel).
     """
+
+    manage_templates_requested = pyqtSignal()  # кнопка "Управление шаблонами"
 
     def __init__(self, state: SessionState, services: ServiceContainer, parent=None) -> None:
         super().__init__(parent)
@@ -39,10 +41,17 @@ class ResultsPanel(QWidget):
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(8)
 
-        # --- Заголовок ---
+        # --- Заголовок + кнопка шаблонов ---
+        header_row = QHBoxLayout()
         title = QLabel("Результаты")
         title.setStyleSheet("font-size: 15px; font-weight: 700;")
-        root.addWidget(title)
+        header_row.addWidget(title, 1)
+        self._btn_templates = QPushButton("⚙ Шаблоны")
+        self._btn_templates.setToolTip("Управление шаблонами категорий")
+        self._btn_templates.setFixedHeight(26)
+        self._btn_templates.clicked.connect(self.manage_templates_requested.emit)
+        header_row.addWidget(self._btn_templates)
+        root.addLayout(header_row)
 
         # --- Компактные счётчики в одну строку ---
         summary = QHBoxLayout()

@@ -17,7 +17,7 @@ from ...infra.sources.camera_connect_worker import CameraConnectWorker
 from ..dialogs.camera_select import CameraSelectDialog, CameraConfig
 from ..dialogs.calibration import CalibrationDialog
 from ..widgets.video_label import VideoLabel
-from ..worker import FrameThread, FrameWorker, ProcessRequest
+from ..worker import FrameThread, FrameWorker, ProcessRequest, ProcessTimings
 
 
 class CameraPanel(QWidget):
@@ -48,7 +48,7 @@ class CameraPanel(QWidget):
 
         self._fps_frames = 0
         self._fps_ts = time.perf_counter()
-        self._detect_ms = 0.0
+        self._last_timings: ProcessTimings | None = None
 
         # Таймер-спиннер для кнопки во время подключения
         self._spinner_timer = QTimer(self)
@@ -284,7 +284,7 @@ class CameraPanel(QWidget):
         self._request_seq += 1
         rid = self._request_seq
         self._pending_id = rid
-        req = ProcessRequest(request_id=rid, frame=frame)
+        req = ProcessRequest(request_id=rid, frame=frame)  # captured_at фиксируется здесь
         QMetaObject.invokeMethod(
             self._worker,
             "process",
@@ -292,14 +292,14 @@ class CameraPanel(QWidget):
             Q_ARG(object, req),
         )
 
-    @pyqtSlot(int, object, object, float)
-    def _on_processed(self, rid: int, result: FrameResult, frame: np.ndarray, detect_ms: float) -> None:
+    @pyqtSlot(int, object, object, object)
+    def _on_processed(self, rid: int, result: FrameResult, frame: np.ndarray, timings: ProcessTimings) -> None:
         if rid != self._pending_id:
             return
         self._pending_id = -1
         self._last_result = result
         self._last_frame = frame
-        self._detect_ms = detect_ms
+        self._last_timings = timings
 
         cat_colors = {c.id: c.color_bgr for c in self._state.categories}
         cat_names  = {c.id: c.name      for c in self._state.categories}
@@ -319,7 +319,18 @@ class CameraPanel(QWidget):
         fps = self._fps_frames / elapsed
         self._fps_frames = 0
         self._fps_ts = time.perf_counter()
-        self._lbl_fps.setText(f"FPS: {fps:.1f}  |  YOLO: {self._detect_ms:.0f} ms")
+
+        if self._last_timings is not None:
+            t = self._last_timings
+            detail = (
+                f"YOLO {t.detect_ms:.0f}ms  "
+                f"meas {t.measure_ms:.0f}ms  "
+                f"cat {t.categorize_ms:.0f}ms  "
+                f"queue {t.queue_ms:.0f}ms"
+            )
+        else:
+            detail = ""
+        self._lbl_fps.setText(f"FPS: {fps:.1f}  |  {detail}" if detail else f"FPS: {fps:.1f}")
 
     # ------------------------------------------------------------------ #
     #  Фиксация                                                            #
