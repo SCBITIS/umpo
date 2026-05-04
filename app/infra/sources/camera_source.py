@@ -48,7 +48,9 @@ class CameraSource:
     def list_available(max_check: int = 8) -> List[int]:
         available: List[int] = []
         for i in range(max_check):
-            cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
+            # Не используем CAP_DSHOW при сканировании — даёт WARN на камерах
+            # которые его не поддерживают, и замедляет старт
+            cap = cv2.VideoCapture(i)
             if cap.isOpened():
                 ok, _ = cap.read()
                 if ok:

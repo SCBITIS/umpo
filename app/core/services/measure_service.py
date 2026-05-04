@@ -1,18 +1,11 @@
 from __future__ import annotations
 
-import sys
-import os
 from dataclasses import replace
 from typing import List
 
 import numpy as np
 
-# Добавляем src/ в путь — не меняем сам модуль
-_SRC_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src")
-if _SRC_PATH not in sys.path:
-    sys.path.insert(0, os.path.abspath(_SRC_PATH))
-
-from measure import (  # noqa: E402  (из src/measure.py)
+from ...infra.calibration.reference_square import (
     measure_washer_from_detection,
     measure_round_object_from_detection,
     convert_round_to_mm,

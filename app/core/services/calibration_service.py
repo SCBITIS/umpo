@@ -1,18 +1,11 @@
 from __future__ import annotations
 
-import sys
-import os
 from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
 
-# Добавляем src/ в путь, чтобы импортировать модуль без изменения его кода
-_SRC_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src")
-if _SRC_PATH not in sys.path:
-    sys.path.insert(0, os.path.abspath(_SRC_PATH))
-
-from measure import find_reference_square  # noqa: E402  (из src/measure.py, не трогаем)
+from ...infra.calibration.reference_square import find_reference_square
 
 
 @dataclass
@@ -27,8 +20,7 @@ class CalibrationResult:
 
 class CalibrationService:
     """
-    Тонкая обёртка над src/measure.find_reference_square().
-    Алгоритм поиска квадрата не трогаем — только адаптируем результат.
+    Обёртка над infra/calibration/reference_square.find_reference_square().
     """
 
     def __init__(self, reference_size_mm: float = 50.0) -> None:
