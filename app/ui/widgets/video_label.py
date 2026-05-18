@@ -4,7 +4,7 @@ from typing import Dict, Mapping, Sequence, Tuple
 
 import cv2
 import numpy as np
-from PyQt6.QtCore import Qt, QPoint, QPointF
+from PyQt6.QtCore import Qt, QPoint, QPointF, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QPolygon, QWheelEvent, QMouseEvent
 from PyQt6.QtWidgets import QLabel
 
@@ -23,6 +23,8 @@ class VideoLabel(QLabel):
     Zoom/pan affect display only, not detection.
     """
 
+    detection_clicked = pyqtSignal(str)
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -39,6 +41,11 @@ class VideoLabel(QLabel):
         self._pan_offset: QPointF = QPointF(0.0, 0.0)
         self._drag_start: QPoint | None = None
         self._drag_pan_start: QPointF = QPointF(0.0, 0.0)
+        self._press_pos: QPoint | None = None
+        self._display_ox = 0
+        self._display_oy = 0
+        self._display_sx = 1.0
+        self._display_sy = 1.0
         self.setMouseTracking(True)
 
     def set_frame(
@@ -108,10 +115,12 @@ class VideoLabel(QLabel):
         self.update()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._zoom > 1.0:
-            self._drag_start = event.pos()
-            self._drag_pan_start = QPointF(self._pan_offset)
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_pos = event.pos()
+            if self._zoom > 1.0:
+                self._drag_start = event.pos()
+                self._drag_pan_start = QPointF(self._pan_offset)
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._drag_start is not None:
@@ -129,8 +138,21 @@ class VideoLabel(QLabel):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            if (
+                self._press_pos is not None
+                and self._drag_start is None
+                and (event.pos() - self._press_pos).manhattanLength() < 8
+            ):
+                det_id = self._hit_test_detection(event.pos())
+                if det_id:
+                    self.detection_clicked.emit(det_id)
             self._drag_start = None
-            self.setCursor(Qt.CursorShape.OpenHandCursor if self._zoom > 1.0 else Qt.CursorShape.ArrowCursor)
+            self._press_pos = None
+            self.setCursor(
+                Qt.CursorShape.OpenHandCursor
+                if self._zoom > 1.0
+                else Qt.CursorShape.ArrowCursor
+            )
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         self.reset_view()
@@ -182,6 +204,10 @@ class VideoLabel(QLabel):
         # Draw centered + pan offset
         ox = int((sw - disp_w) / 2 + self._pan_offset.x())
         oy = int((sh - disp_h) / 2 + self._pan_offset.y())
+        self._display_ox = ox
+        self._display_oy = oy
+        self._display_sx = disp_w / max(1, img_w)
+        self._display_sy = disp_h / max(1, img_h)
         painter.drawPixmap(ox, oy, scaled)
 
         # Zoom hint
@@ -253,3 +279,21 @@ class VideoLabel(QLabel):
             dims = ""
 
         return f"{cls}: {cat}{dims}"
+
+    def _hit_test_detection(self, widget_pos: QPoint) -> str | None:
+        if not self._detections or self._pixmap is None:
+            return None
+        wx, wy = widget_pos.x(), widget_pos.y()
+        for det in reversed(self._detections):
+            pts = [
+                (
+                    self._display_ox + p[0] * self._display_sx,
+                    self._display_oy + p[1] * self._display_sy,
+                )
+                for p in det.points
+            ]
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            if min(xs) <= wx <= max(xs) and min(ys) <= wy <= max(ys):
+                return det.id
+        return None

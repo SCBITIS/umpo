@@ -91,6 +91,7 @@ class CommitRecord:
 class SessionState:
     """Всё изменяемое состояние сессии."""
     mm_per_px: float = 0.0           # 0.0 = не откалибровано
+    size_debug_enabled: bool = False
     categories: List[Category] = field(default_factory=list)
     counters: Dict[str, CategoryCounters] = field(default_factory=dict)
     commit_history: List[CommitRecord] = field(default_factory=list)

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QMainWindow, QStatusBar, QSplitter, QWidget, QVBoxLayout
 
 from ..core.domain.models import SessionState
 from ..services_container import ServiceContainer
+from .dialogs.size_debug import SizeDebugPanel
 from .panels.camera_panel import CameraPanel
 from .panels.template_panel import TemplatePanel
 from .panels.results_panel import ResultsPanel
@@ -21,6 +23,8 @@ class MainWindow(QMainWindow):
         self._state = state
         self._services = services
         self._template_window: QWidget | None = None
+        self._debug_window: QWidget | None = None
+        self._debug_action: QAction | None = None
 
         self.setWindowTitle("FastenAI")
         self.resize(1400, 900)
@@ -32,6 +36,12 @@ class MainWindow(QMainWindow):
         self.camera_panel.frame_processed.connect(self.results_panel.update_counts)
         self.template_panel.categories_changed.connect(self._on_categories_changed)
         self.results_panel.manage_templates_requested.connect(self._show_templates)
+
+        self._size_debug_panel = SizeDebugPanel(self._state)
+        self._size_debug_panel.pause_changed.connect(self.camera_panel.set_debug_paused)
+        self._size_debug_panel.step_requested.connect(self.camera_panel.request_debug_step)
+        self.camera_panel.debug_frame_ready.connect(self._size_debug_panel.update_frame)
+        self.camera_panel.detection_clicked.connect(self._size_debug_panel.select_detection)
 
     def _build_menu(self) -> None:
         mb = self.menuBar()
@@ -60,6 +70,11 @@ class MainWindow(QMainWindow):
             lambda: self.results_panel._clear_session()
         )
 
+        debug_menu = mb.addMenu("Отладка")
+        self._debug_action = debug_menu.addAction("Режим отладки типоразмеров...")
+        self._debug_action.setCheckable(True)
+        self._debug_action.triggered.connect(self._toggle_size_debug)
+
         help_menu = mb.addMenu("Справка")
         help_menu.addAction("О программе").triggered.connect(self._on_about)
 
@@ -81,6 +96,32 @@ class MainWindow(QMainWindow):
         self._status = QStatusBar(self)
         self.setStatusBar(self._status)
         self._status.showMessage("Готов к работе. Подключите камеру через меню «Камера».")
+
+    def _toggle_size_debug(self, checked: bool) -> None:
+        self._state.size_debug_enabled = checked
+        if checked:
+            self._show_size_debug()
+            self._status.showMessage(
+                "Режим отладки типоразмеров включён", 4000
+            )
+        else:
+            self.camera_panel.set_debug_paused(False)
+            if self._debug_window is not None:
+                self._debug_window.hide()
+            self._status.showMessage("Режим отладки выключен", 3000)
+
+    def _show_size_debug(self) -> None:
+        if self._debug_window is None or not self._debug_window.isVisible():
+            win = QWidget(self, Qt.WindowType.Window)
+            win.setWindowTitle("Отладка типоразмеров — FastenAI")
+            win.resize(1000, 700)
+            lay = QVBoxLayout(win)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(self._size_debug_panel)
+            self._debug_window = win
+        self._debug_window.show()
+        self._debug_window.raise_()
+        self._debug_window.activateWindow()
 
     def _show_templates(self) -> None:
         if self._template_window is None or not self._template_window.isVisible():
@@ -114,5 +155,6 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:
+        self._state.size_debug_enabled = False
         self.camera_panel.shutdown()
         super().closeEvent(event)

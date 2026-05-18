@@ -32,6 +32,7 @@ class CameraPanel(QWidget):
     """
 
     frame_processed = pyqtSignal(object)   # FrameResult -- для ResultsPanel
+    debug_frame_ready = pyqtSignal(object)  # FrameDebugInfo
 
     def __init__(self, state: SessionState, services: ServiceContainer, parent=None) -> None:
         super().__init__(parent)
@@ -49,6 +50,11 @@ class CameraPanel(QWidget):
         self._fps_frames = 0
         self._fps_ts = time.perf_counter()
         self._last_timings: ProcessTimings | None = None
+
+        self._debug_paused = False
+        self._debug_step_once = False
+        self._last_debug_emit_ts = 0.0
+        self._debug_throttle_sec = 1.0
 
         # Таймер-спиннер для кнопки во время подключения
         self._spinner_timer = QTimer(self)
@@ -130,8 +136,10 @@ class CameraPanel(QWidget):
             self._services.detect,
             self._services.measure,
             self._services.categorize,
+            self._services.debug_trace,
             self._state,
         )
+        self._video.detection_clicked.connect(self._on_detection_clicked)
         self._thread = FrameThread()
         self._worker.moveToThread(self._thread)
         self._worker.finished.connect(self._on_processed)
@@ -292,8 +300,15 @@ class CameraPanel(QWidget):
             Q_ARG(object, req),
         )
 
-    @pyqtSlot(int, object, object, object)
-    def _on_processed(self, rid: int, result: FrameResult, frame: np.ndarray, timings: ProcessTimings) -> None:
+    @pyqtSlot(int, object, object, object, object)
+    def _on_processed(
+        self,
+        rid: int,
+        result: FrameResult,
+        frame: np.ndarray,
+        timings: ProcessTimings,
+        frame_debug: object,
+    ) -> None:
         if rid != self._pending_id:
             return
         self._pending_id = -1
@@ -305,7 +320,33 @@ class CameraPanel(QWidget):
         cat_names  = {c.id: c.name      for c in self._state.categories}
         self._video.set_frame(frame, result.detections, result.matches, cat_colors, cat_names)
         self.frame_processed.emit(result)
+        self._maybe_emit_debug(frame_debug)
         self._fps_frames += 1
+
+    def _maybe_emit_debug(self, frame_debug: object) -> None:
+        if not self._state.size_debug_enabled or frame_debug is None:
+            return
+        if self._debug_paused and not self._debug_step_once:
+            return
+        now = time.perf_counter()
+        if not self._debug_paused and (now - self._last_debug_emit_ts) < self._debug_throttle_sec:
+            return
+        self._debug_step_once = False
+        self._last_debug_emit_ts = now
+        self.debug_frame_ready.emit(frame_debug)
+
+    def set_debug_paused(self, paused: bool) -> None:
+        self._debug_paused = paused
+
+    def request_debug_step(self) -> None:
+        if self._debug_paused:
+            self._debug_step_once = True
+
+    def _on_detection_clicked(self, detection_id: str) -> None:
+        if self._state.size_debug_enabled:
+            self.detection_clicked.emit(detection_id)
+
+    detection_clicked = pyqtSignal(str)
 
     @pyqtSlot(int, str)
     def _on_failed(self, rid: int, error: str) -> None:

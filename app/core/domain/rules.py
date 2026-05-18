@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, Tuple
 
+from .debug_info import RuleCheckResult
 from .models import Detection
 
 
@@ -20,6 +21,16 @@ class ICategoryRule(ABC):
     def summary(self) -> str:
         """Краткое описание для UI."""
 
+    @abstractmethod
+    def explain(
+        self,
+        det: Detection,
+        *,
+        category_id: str,
+        category_name: str,
+    ) -> RuleCheckResult:
+        """Пошаговое объяснение проверки для режима отладки."""
+
 
 @dataclass(frozen=True)
 class AllOfClassRule(ICategoryRule):
@@ -34,6 +45,32 @@ class AllOfClassRule(ICategoryRule):
 
     def summary(self) -> str:
         return "Все объекты класса"
+
+    def explain(
+        self,
+        det: Detection,
+        *,
+        category_id: str,
+        category_name: str,
+    ) -> RuleCheckResult:
+        if det.class_name != self.class_name:
+            reasons = (f"класс {det.class_name!r} ≠ {self.class_name!r}",)
+            return RuleCheckResult(
+                category_id=category_id,
+                category_name=category_name,
+                rule_summary=self.summary(),
+                passed=False,
+                distance=float("inf"),
+                reasons=reasons,
+            )
+        return RuleCheckResult(
+            category_id=category_id,
+            category_name=category_name,
+            rule_summary=self.summary(),
+            passed=True,
+            distance=0.0,
+            reasons=("класс совпадает",),
+        )
 
 
 @dataclass(frozen=True)
@@ -70,6 +107,70 @@ class BoltSizeRule(ICategoryRule):
         return (
             f"L={self.nominal_length_mm}±{self.tol_length_mm}, "
             f"W={self.nominal_width_mm}±{self.tol_width_mm} мм"
+        )
+
+    def explain(
+        self,
+        det: Detection,
+        *,
+        category_id: str,
+        category_name: str,
+    ) -> RuleCheckResult:
+        reasons: list[str] = []
+        if det.class_name != "Bolt":
+            reasons.append(f"класс {det.class_name!r} ≠ Bolt")
+            return RuleCheckResult(
+                category_id=category_id,
+                category_name=category_name,
+                rule_summary=self.summary(),
+                passed=False,
+                distance=float("inf"),
+                reasons=tuple(reasons),
+            )
+
+        L = det.measurements.get("length_mm")
+        W = det.measurements.get("width_mm")
+        L_px = det.measurements.get("length_px")
+        W_px = det.measurements.get("width_px")
+
+        if L is None or W is None:
+            if L_px is not None and W_px is not None:
+                reasons.append(
+                    f"есть px (L={L_px:.1f}, W={W_px:.1f}), но нет мм — нужна калибровка"
+                )
+            else:
+                reasons.append("нет измерений length_mm / width_mm")
+            return RuleCheckResult(
+                category_id=category_id,
+                category_name=category_name,
+                rule_summary=self.summary(),
+                passed=False,
+                distance=float("inf"),
+                reasons=tuple(reasons),
+            )
+
+        dL = abs(L - self.nominal_length_mm)
+        dW = abs(W - self.nominal_width_mm)
+        ok_L = dL <= self.tol_length_mm
+        ok_W = dW <= self.tol_width_mm
+
+        reasons.append(
+            f"L={L:.2f} мм (ном. {self.nominal_length_mm}±{self.tol_length_mm}) "
+            f"{'OK' if ok_L else f'Δ={dL:.2f} вне допуска'}"
+        )
+        reasons.append(
+            f"W={W:.2f} мм (ном. {self.nominal_width_mm}±{self.tol_width_mm}) "
+            f"{'OK' if ok_W else f'Δ={dW:.2f} вне допуска'}"
+        )
+
+        passed = ok_L and ok_W
+        return RuleCheckResult(
+            category_id=category_id,
+            category_name=category_name,
+            rule_summary=self.summary(),
+            passed=passed,
+            distance=self.distance(det),
+            reasons=tuple(reasons),
         )
 
 
@@ -114,6 +215,77 @@ class RoundSizeRule(ICategoryRule):
         return (
             f"D_out={self.nominal_outer_mm}±{self.tol_outer_mm}, "
             f"D_in={self.nominal_inner_mm}±{self.tol_inner_mm} мм"
+        )
+
+    def explain(
+        self,
+        det: Detection,
+        *,
+        category_id: str,
+        category_name: str,
+    ) -> RuleCheckResult:
+        reasons: list[str] = []
+        if det.class_name != self.class_name:
+            reasons.append(f"класс {det.class_name!r} ≠ {self.class_name!r}")
+            return RuleCheckResult(
+                category_id=category_id,
+                category_name=category_name,
+                rule_summary=self.summary(),
+                passed=False,
+                distance=float("inf"),
+                reasons=tuple(reasons),
+            )
+
+        outer = det.measurements.get("outer_diameter_mm")
+        outer_px = det.measurements.get("outer_diameter_px")
+
+        if outer is None:
+            if outer_px is not None:
+                reasons.append(
+                    f"есть D_out_px={outer_px:.1f}, но нет мм — нужна калибровка"
+                )
+            else:
+                reasons.append("нет outer_diameter_mm (круг не найден или не измерен)")
+            return RuleCheckResult(
+                category_id=category_id,
+                category_name=category_name,
+                rule_summary=self.summary(),
+                passed=False,
+                distance=float("inf"),
+                reasons=tuple(reasons),
+            )
+
+        d_out = abs(outer - self.nominal_outer_mm)
+        ok_out = d_out <= self.tol_outer_mm
+        reasons.append(
+            f"D_out={outer:.2f} мм (ном. {self.nominal_outer_mm}±{self.tol_outer_mm}) "
+            f"{'OK' if ok_out else f'Δ={d_out:.2f} вне допуска'}"
+        )
+
+        inner = det.measurements.get("inner_diameter_mm")
+        if inner is not None:
+            d_in = abs(inner - self.nominal_inner_mm)
+            ok_in = d_in <= self.tol_inner_mm
+            reasons.append(
+                f"D_in={inner:.2f} мм (ном. {self.nominal_inner_mm}±{self.tol_inner_mm}) "
+                f"{'OK' if ok_in else f'Δ={d_in:.2f} вне допуска'}"
+            )
+            passed = ok_out and ok_in
+        else:
+            inner_px = det.measurements.get("inner_diameter_px")
+            if inner_px is not None:
+                reasons.append(f"D_in_px={inner_px:.1f}, но нет мм")
+            else:
+                reasons.append("D_in не измерен — проверяется только D_out")
+            passed = ok_out
+
+        return RuleCheckResult(
+            category_id=category_id,
+            category_name=category_name,
+            rule_summary=self.summary(),
+            passed=passed,
+            distance=self.distance(det),
+            reasons=tuple(reasons),
         )
 
 

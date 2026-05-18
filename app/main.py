@@ -11,6 +11,7 @@ from .core.services.categorize_service import CategorizeService
 from .core.services.commit_service import CommitService
 from .core.services.detect_service import DetectService
 from .core.services.measure_service import MeasureService
+from .core.services.debug_trace_service import DebugTraceService
 from .core.services.overlay_service import OverlayService
 from .infra.detectors.ultralytics_obb import UltralyticsOBBDetector
 from .services_container import ServiceContainer
@@ -52,6 +53,7 @@ def main() -> int:
         categorize=CategorizeService(),
         commit=CommitService(state, snapshots_dir=config.snapshots_dir),
         overlay=OverlayService(),
+        debug_trace=DebugTraceService(),
     )
 
     window = MainWindow(state=state, services=services)
