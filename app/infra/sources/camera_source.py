@@ -1,17 +1,32 @@
 from __future__ import annotations
 
-from typing import List, Optional
+import threading
+from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
+
+from .camera_uvc import CameraUvcSettings, apply_uvc
 
 
 class CameraSource:
     def __init__(self, camera_index: int = 0) -> None:
         self._index = camera_index
         self._cap: Optional[cv2.VideoCapture] = None
+        self._lock = threading.Lock()
+        self._settings = CameraUvcSettings()
 
-    def start(self, width: int = 1280, height: int = 720, warmup_frames: int = 5) -> None:
+    @property
+    def uvc_settings(self) -> CameraUvcSettings:
+        return self._settings
+
+    def start(
+        self,
+        width: int = 1280,
+        height: int = 720,
+        warmup_frames: int = 5,
+        uvc: Optional[CameraUvcSettings] = None,
+    ) -> None:
         if self._cap is not None:
             self.stop()
         # CAP_DSHOW быстрее MSMF на Windows
@@ -24,10 +39,22 @@ class CameraSource:
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+
+        if uvc is not None:
+            self._settings = uvc.clamped()
+        with self._lock:
+            apply_uvc(self._cap, self._settings)
+
         # Прогрев: читаем и выбрасываем первые кадры, пока камера выравнивает
         # экспозицию и заполняет внутренний буфер драйвера.
         for _ in range(warmup_frames):
             self._cap.read()
+
+    def update_uvc(self, settings: CameraUvcSettings) -> None:
+        self._settings = settings.clamped()
+        if self._cap is not None and self._cap.isOpened():
+            with self._lock:
+                apply_uvc(self._cap, self._settings)
 
     def stop(self) -> None:
         if self._cap is not None:
@@ -38,11 +65,25 @@ class CameraSource:
     def is_running(self) -> bool:
         return self._cap is not None and self._cap.isOpened()
 
+    def get_actual_size(self) -> Tuple[int, int]:
+        if not self.is_running:
+            return (0, 0)
+        with self._lock:
+            w = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            h = int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        return (w, h)
+
     def get_frame(self) -> Optional[np.ndarray]:
         if not self.is_running:
             return None
-        ok, frame = self._cap.read()
-        return frame if ok else None
+        with self._lock:
+            ok, frame = self._cap.read()
+        if not ok or frame is None:
+            return None
+        if self._settings.monochrome:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            frame = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        return frame
 
     @staticmethod
     def list_available(max_check: int = 8) -> List[int]:

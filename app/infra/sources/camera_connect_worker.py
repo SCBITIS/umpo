@@ -4,6 +4,7 @@ import time
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from .camera_settings_store import load as load_uvc_settings
 from .camera_source import CameraSource
 
 
@@ -33,12 +34,14 @@ class CameraConnectWorker(QThread):
         # This is critical when the user reconnects the same camera index.
         time.sleep(0.3)
 
+        uvc = load_uvc_settings(self._index)
         camera = CameraSource(camera_index=self._index)
         try:
             camera.start(
                 width=self._width,
                 height=self._height,
                 warmup_frames=self._warmup,
+                uvc=uvc,
             )
         except ConnectionError as exc:
             self.failed.emit(str(exc))

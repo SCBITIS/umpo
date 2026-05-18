@@ -242,7 +242,17 @@ class CameraPanel(QWidget):
 
     def _run_calibration(self) -> None:
         """Открывает CalibrationDialog, применяет результат и запускает поток."""
-        dlg = CalibrationDialog(self._camera, self._services.calibration, self)
+        camera_index = (
+            self._camera_config.device_index
+            if self._camera_config is not None
+            else 0
+        )
+        dlg = CalibrationDialog(
+            self._camera,
+            self._services.calibration,
+            camera_index,
+            self,
+        )
         dlg.exec()
         mm_per_px = dlg.mm_per_px
 
